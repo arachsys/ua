@@ -33,11 +33,6 @@ SHELL to the examples/confirm wrapper to preview and confirm commands on
 the terminal before running them with bash. If SHELL is empty or unset,
 the shell tool is disabled.
 
-A directory of additional self-describing tool executables can be given
-in TOOLS. Each of these should read JSON input on stdin then produce JSON
-output on stdout. If stdin is empty, they should instead print their JSON
-tool schema.
-
 
 User input
 ----------

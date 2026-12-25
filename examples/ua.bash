@@ -5,7 +5,7 @@ ua() {
         export API=https://openrouter.ai/api/v1/responses
         export KEY=$(< ~/.config/secrets/openrouter)
         export SHELL=~/.config/ua/sandbox
-        export LOG MODEL REASONING TOOLS
+        export LOG MODEL REASONING
 
         if [[ $# -gt 1 ]] && ! ua anchor "${@:2}"; then
           exit 1

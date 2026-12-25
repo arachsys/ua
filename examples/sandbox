@@ -1,7 +1,7 @@
 #!/bin/bash
 
 export -n $(compgen -e)
-export API HOME KEY LOG LOGNAME MODEL REASONING TOOLS USER
+export API HOME KEY LOG LOGNAME MODEL REASONING USER
 export PATH=/bin SHELL=/bin/bash
 
 if set -e -o noclobber; 2>/dev/null >/run/ua.ns; then

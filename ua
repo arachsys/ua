@@ -8,19 +8,19 @@ def abort(items, log, pending):
   for id in pending:
     append(items, log, {
       'type': 'function_call_output', 'call_id': id,
-      'output': '{ "error": { "message": "Call aborted by user" } }'
+      'output': fail('Call aborted by user')
     })
   pending.clear()
 
-def agent(items, log, pending, tools):
+def agent(items, log, pending):
   while True:
     with futures.ThreadPoolExecutor() as pool:
-      for result in futures.as_completed(pool.submit(execute, *item, tools)
+      for result in futures.as_completed(pool.submit(execute, *item)
           for item in pending.items()):
         append(items, log, result.result())
     pending.clear()
 
-    for item in generate(items, tools):
+    for item in generate(items):
       with suppress(KeyError, TypeError):
         if item['type'] == 'function_call':
           pending[item['call_id']] = item
@@ -36,18 +36,50 @@ def die(status, *args):
   print(os.path.basename(sys.argv[0]), *args, file = sys.stderr, sep = ': ')
   sys.exit(status)
 
-def execute(id, call, tools):
-  result = {
-    'type': 'function_call_output', 'call_id': id,
-    'output': '{ "error": { "message": "Invalid function call" } }'
-  }
-  with suppress(Exception):
-    name, arguments = call['name'], call['arguments']
-    if arguments and isinstance(arguments, str):
-      result['output'] = tools[name](arguments)
+def execute(id, call):
+  def trim(data, head, tail):
+    if len(data) > head + tail:
+      head = re.sub(rb'[^\n]*$', b'', data[:head])
+      tail = re.sub(rb'^[^\n]*', b'', data[-tail:])
+      skip = len(data) - len(head) - len(tail)
+      data = head + f'[{skip} bytes suppressed]'.encode('utf-8') + tail
+    with suppress(UnicodeError):
+      return data.decode('utf-8')
+    return '[Binary output suppressed]'
+
+  result = { 'type': 'function_call_output', 'call_id': id }
+  if call.get('name') == 'shell' and 'arguments' in call:
+    try:
+      arguments = json.loads(call['arguments'])
+      stdin = arguments['stdin'].encode('utf-8')
+      if stdin and not stdin.endswith(b'\n'):
+        stdin += b'\n'
+      head = int(max(arguments.get('head', 4096), 0))
+      tail = int(max(arguments.get('tail', 16384), 1))
+      try:
+        process = subprocess.run(os.environ.get('SHELL', ''),
+          capture_output = True, input = stdin,
+          timeout = arguments.get('timeout', 30) or None)
+      except subprocess.TimeoutExpired as error:
+        process = subprocess.CompletedProcess(error.cmd, 124,
+          error.stdout or b'', error.stderr or b'')
+      result['output'] = json.dumps({
+        'status': process.returncode,
+        'stdout': trim(process.stdout, head, tail),
+        'stderr': trim(process.stderr, head, tail)
+      })
+    except PermissionError:
+      result['output'] = fail('Permission denied')
+    except Exception:
+      result['output'] = fail('Invalid arguments')
+  else:
+    result['output'] = fail('Invalid function call')
   return result
 
-def generate(input, tools):
+def fail(message):
+  return json.dumps({ 'error': { 'message': message } })
+
+def generate(input):
   if reasoning := os.environ.get('REASONING'):
     reasoning = { 'enabled': True, 'effort': reasoning }
   else:
@@ -63,7 +95,21 @@ def generate(input, tools):
       'store': False,
       'stream': True,
       'tools': [
-        *(tool.schema for tool in tools.values()),
+        {
+          'type': 'function',
+          'name': 'shell',
+          'description': 'Run a bash script supplied on stdin',
+          'parameters': {
+            'type': 'object',
+            'properties': {
+              'stdin': { 'type': 'string' },
+              'head': { 'type': 'integer', 'default': 4096 },
+              'tail': { 'type': 'integer', 'default': 16384 },
+              'timeout': { 'type': 'number', 'minimum': 0, 'default': 30 }
+            },
+            'required': ['stdin']
+          }
+        },
         { 'type': 'web_search' }
       ]
     }).encode('utf-8'), {
@@ -108,64 +154,6 @@ def recap(items):
       if isinstance(item['content'], str):
         yield item['content'].strip('\n'), item['role']
 
-def register(name, path):
-  def run(arguments):
-    process = subprocess.run(path, capture_output = True, check = True,
-      encoding = 'utf-8', input = arguments)
-    return process.stdout.removesuffix('\n')
-  run.schema = { **json.loads(run('')), 'name': name }
-  return run
-
-def shell(arguments):
-  def trim(data, head, tail):
-    if len(data) > head + tail:
-      head = re.sub(rb'[^\n]*$', b'', data[:head])
-      tail = re.sub(rb'^[^\n]*', b'', data[-tail:])
-      skip = len(data) - len(head) - len(tail)
-      data = head + f'[{skip} bytes suppressed]'.encode('utf-8') + tail
-    with suppress(UnicodeError):
-      if b'\0' not in data:
-        return data.decode('utf-8')
-    return '[Binary output suppressed]'
-
-  with suppress(Exception):
-    arguments = json.loads(arguments)
-    stdin = arguments['stdin'].encode('utf-8')
-    if stdin and not stdin.endswith(b'\n'):
-      stdin += b'\n'
-    head = int(max(arguments.get('head', 4096), 0))
-    tail = int(max(arguments.get('tail', 16384), 1))
-    try:
-      process = subprocess.run(os.environ['SHELL'], capture_output = True,
-        input = stdin, timeout = arguments.get('timeout', 30) or None)
-    except subprocess.TimeoutExpired as error:
-      process = subprocess.CompletedProcess(error.cmd, 124,
-        error.stdout or b'', error.stderr or b'')
-    return json.dumps({
-      'status': process.returncode,
-      'stdout': trim(process.stdout, head, tail),
-      'stderr': trim(process.stderr, head, tail)
-    })
-  return json.dumps({
-    'error': { 'message': 'Invalid arguments' }
-  })
-
-shell.schema = {
-  'type': 'function',
-  'name': 'shell',
-  'description': 'Run a bash script supplied on stdin',
-  'parameters': {
-    'type': 'object',
-    'properties': {
-      'stdin': { 'type': 'string' },
-      'head': { 'type': 'integer', 'default': 4096 },
-      'tail': { 'type': 'integer', 'default': 16384 },
-      'timeout': { 'type': 'number', 'minimum': 0, 'default': 30 }
-    },
-    'required': ['stdin']
-  }
-}
-
 def solicit():
   try:
     if not sys.stdin.isatty():
@@ -206,11 +194,11 @@ Actions:
   system    add a system message to the conversation
   user      add a user message to the conversation
 Environment:
-  API, KEY, LOG, MODEL, REASONING, SHELL, TOOLS
+  API, KEY, LOG, MODEL, REASONING, SHELL
 ''', end = '', file = sys.stderr)
   sys.exit(64)
 
-items, pending, tools = [], {}, {}
+items, pending = [], {}
 sys.tracebacklimit = 0
 
 try:
@@ -240,19 +228,12 @@ for item in items:
     if item['type'] == 'function_call_output':
       del pending[item['call_id']]
 
-if os.environ.get('SHELL'):
-  tools['shell'] = shell
-with suppress(KeyError, OSError):
-  for tool in os.listdir(dir := os.environ['TOOLS']):
-    with suppress(Exception):
-      tools[tool] = register(tool, os.path.join(dir, tool))
-
 for action in sys.argv[1:] or ['usage']:
   match action:
     case 'abort':
       abort(items, log, pending)
     case 'agent':
-      agent(items, log, pending, tools)
+      agent(items, log, pending)
     case 'recap':
       for text, role in recap(items):
         if role == 'assistant':
