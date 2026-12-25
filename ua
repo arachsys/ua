@@ -4,31 +4,32 @@ import fcntl, json, os, re, shlex, subprocess, sys, tempfile, urllib.request
 import concurrent.futures as futures
 from contextlib import suppress
 
-def abort(items, log, pending):
+items, pending = [], {}
+sys.tracebacklimit = 0
+
+def abort(message = 'Call aborted by user'):
   for id in pending:
-    append(items, log, {
-      'type': 'function_call_output', 'call_id': id,
-      'output': fail('Call aborted by user')
-    })
+    append({ 'type': 'function_call_output', 'call_id': id,
+      'output': fail(message) })
   pending.clear()
 
-def agent(items, log, pending):
+def agent():
   while True:
     with futures.ThreadPoolExecutor() as pool:
       for result in futures.as_completed(pool.submit(execute, *item)
           for item in pending.items()):
-        append(items, log, result.result())
+        append(result.result())
     pending.clear()
 
     for item in generate(items):
       with suppress(KeyError, TypeError):
         if item['type'] == 'function_call':
           pending[item['call_id']] = item
-        append(items, log, item)
+        append(item)
     if not pending:
       break
 
-def append(items, log, item):
+def append(item):
   print(json.dumps(item), file = log, flush = True)
   items.append(item)
 
@@ -139,7 +140,7 @@ def generate(input):
           if reason := chunk['response']['incomplete_details']['reason']:
             print('Truncated:', reason, end = '\n\n')
 
-def recap(items):
+def recap():
   for item in items:
     with suppress(KeyError, TypeError, ValueError):
       if item['type'] != 'message':
@@ -199,9 +200,6 @@ Environment:
 ''', end = '', file = sys.stderr)
   sys.exit(64)
 
-items, pending = [], {}
-sys.tracebacklimit = 0
-
 try:
   path = os.environ.setdefault('LOG', 'ua.log')
   if path and set(sys.argv[1:]) & { 'abort', 'agent', 'system', 'user' }:
@@ -232,11 +230,11 @@ for item in items:
 for action in sys.argv[1:] or ['usage']:
   match action:
     case 'abort':
-      abort(items, log, pending)
+      abort()
     case 'agent':
-      agent(items, log, pending)
+      agent()
     case 'recap':
-      for text, role in recap(items):
+      for text, role in recap():
         if role == 'assistant':
           print(re.sub(r'(?am)^', '< ', text), end = '\n\n')
         elif role == 'user':
@@ -245,9 +243,7 @@ for action in sys.argv[1:] or ['usage']:
           print(re.sub(r'(?am)^', '| ', text), end = '\n\n')
     case 'system' | 'user':
       if message := solicit():
-        abort(items, log, pending)
-        append(items, log, {
-          'type': 'message', 'role': action, 'content': message
-        })
+        abort()
+        append({ 'type': 'message', 'role': action, 'content': message })
     case _:
       usage()
