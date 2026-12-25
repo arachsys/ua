@@ -3,6 +3,7 @@
 import fcntl, json, os, re, shlex, subprocess, sys, tempfile, urllib.request
 import concurrent.futures as futures
 from contextlib import suppress
+from functools import partial
 
 items, pending = [], {}
 sys.tracebacklimit = 0
@@ -80,7 +81,7 @@ def execute(id, call):
 def fail(message):
   return json.dumps({ 'error': { 'message': message } })
 
-def generate(input):
+def generate(input, verbosity = 1 + sys.stdout.isatty()):
   if reasoning := os.environ.get('REASONING'):
     reasoning = { 'enabled': True, 'effort': reasoning }
   else:
@@ -125,20 +126,9 @@ def generate(input):
     with suppress(KeyError, TypeError):
       die(1, chunk['error']['message'])
     with suppress(KeyError, TypeError):
-      match chunk['type']:
-        case 'response.output_text.delta' | 'response.refusal.delta':
-          print(chunk['delta'], end = '', flush = True)
-        case 'response.output_text.done' | 'response.refusal.done':
-          print(end = '\n\n', flush = True)
-        case 'response.content_part.done':
-          for annotation in chunk['part']['annotations']:
-            with suppress(KeyError, TypeError):
-              print('Reference:', annotation['url'], end = '\n\n')
-        case 'response.output_item.done':
-          yield chunk['item']
-        case 'response.incomplete':
-          if reason := chunk['response']['incomplete_details']['reason']:
-            print('Truncated:', reason, end = '\n\n')
+      if chunk['type'] == 'response.output_item.done':
+        yield chunk['item']
+      render(chunk, verbosity)
 
 def recap():
   for item in items:
@@ -155,6 +145,30 @@ def recap():
               yield 'Reference: ' + annotation['url'], item['role']
       if isinstance(item['content'], str):
         yield item['content'].strip('\n'), item['role']
+
+def render(chunk, verbosity):
+  echo = partial(print, end = '\n\n', flush = True)
+  match chunk['type'] if verbosity >= 1 else None:
+    case 'response.output_text.delta' | 'response.refusal.delta':
+      echo(chunk['delta'], end = '')
+    case 'response.output_text.done' | 'response.refusal.done':
+      echo()
+    case 'response.content_part.done':
+      for annotation in chunk['part']['annotations']:
+        with suppress(KeyError, TypeError):
+          echo('Reference:', annotation['url'])
+    case 'response.incomplete':
+      if reason := chunk['response']['incomplete_details']['reason']:
+        echo('Truncated:', reason)
+  match chunk['type'] if verbosity >= 2 else None:
+    case 'response.output_item.added':
+      match chunk['item']['type']:
+        case 'function_call':
+          echo('Working...')
+        case 'reasoning':
+          echo('Thinking...')
+        case 'web_search_call':
+          echo('Searching...')
 
 def solicit():
   try:
