@@ -20,15 +20,13 @@ def agent(items, log, pending, tools):
         append(items, log, result.result())
     pending.clear()
 
-    if not items or items[-1].get('role') == 'assistant' \
-        or items[-1].get('type') == 'reasoning':
-      break
-
     for item in generate(items, tools):
       with suppress(KeyError, TypeError):
         if item['type'] == 'function_call':
           pending[item['call_id']] = item
         append(items, log, item)
+    if not pending:
+      break
 
 def append(items, log, item):
   print(json.dumps(item), file = log, flush = True)
