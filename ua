@@ -114,7 +114,8 @@ def generate(input):
       ]
     }).encode('utf-8'), {
       'Authorization': f'Bearer {os.environ['KEY']}',
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      'X-Session-Id': 'ua'
     })
   except KeyError as error:
     die(1, f'{error.args[0]} is not set')
