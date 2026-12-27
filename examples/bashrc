@@ -1,0 +1,65 @@
+ua() {
+  case "$1" in
+    agent | compact)
+      (
+        if [[ $1 == agent ]] && ! cd -- "$ANCHOR" 2>/dev/null; then
+          echo 'ua: Not anchored in a valid directory' >&2
+          exit 1
+        fi
+
+        export API=https://openrouter.ai/api/v1/responses
+        export KEY=$(< ~/.config/secrets/openrouter)
+        export MODEL SHELL=~/.config/ua/sandbox
+        LOG=${2:-$LOG} exec ua $1
+      )
+      ;;
+
+    anchor)
+      if [[ -n $2 ]] && mkdir -p "$2"; then
+        ANCHOR=$(realpath -m "$2")
+        [[ -n $3 ]] && LOG=$(realpath -m "$3")
+        [[ -z $3 ]] && LOG=$ANCHOR/ua.log
+      fi
+      echo "Directory is ${ANCHOR:-not set}"
+      echo "Log file is ${LOG:-not set}"
+      ;;
+
+    pretty | recap)
+      LOG=${2:-$LOG} command ua $1
+      ;;
+
+    model)
+      [[ -n $2 ]] && MODEL=$2
+      echo "Model is ${MODEL:-not set}"
+      ;;
+
+    models)
+      ua model "$(
+        curl -f -s -L -S https://openrouter.ai/api/v1/models \
+          | jq -r '.data[].id' | sort -V | grep -v ':batch$' \
+          | fzf -1 -q "${*:2}"
+      )"
+      ;;
+
+    scratch)
+      ua anchor "$(mktemp -d --tmpdir ua.XXXXXX)" "${@:2}"
+      ;;
+
+    user)
+      if [[ ! -s $LOG ]]; then
+        find -L ~/.config/ua/system -type f -print0 2>/dev/null \
+            | while IFS= read -d '' -r FILE; do
+          LOG=$LOG command ua system < "$FILE"
+        done 2>/dev/null
+      fi
+      ;&
+
+    *)
+      LOG=$LOG command ua "$@"
+      ;;
+  esac
+}
+
+if [[ -f ~/.config/ua/defaults ]]; then
+  source ~/.config/ua/defaults
+fi
