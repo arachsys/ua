@@ -242,7 +242,7 @@ def stream(call, timeout = 30):
 
 def usage():
   print(f'''\
-Usage: {os.path.basename(sys.argv[0])} [ACTION]...
+Usage: {os.path.basename(sys.argv[0])} ACTION [ARG]...
 Actions:
   abort     abort all pending function calls
   agent     request a response from the model
@@ -255,39 +255,37 @@ Environment:
 ''', end = '', file = sys.stderr)
   sys.exit(64)
 
-if set(sys.argv[1:]) & { 'abort', 'agent', 'system', 'user' }:
-  init(write = True)
-else:
-  init(write = False)
-fi
-
-for action in sys.argv[1:] or ['usage']:
-  match action:
-    case 'abort':
-      append(*abort())
-    case 'agent':
-      agent()
-    case 'compact':
-      compact()
-    case 'recap':
-      for text, role in recap():
-        for line in text.splitlines():
-          match role:
-            case 'developer' | 'system':
-              print('|', line)
-            case 'user':
-              print('>', line)
-            case 'action':
-              print('=', line)
-            case _:
-              print('<', line)
-        print()
-    case 'system' | 'user':
-      if message := solicit():
-        append(*abort(), {
-          'type': 'message',
-          'role': action,
-          'content': message
-        })
-    case _:
-      usage()
+match sys.argv[1:]:
+  case ['abort']:
+    log = init(write = True)
+    append(*abort())
+  case ['agent']:
+    log = init(write = True)
+    agent()
+  case ['compact']:
+    log = init(write = False)
+    compact()
+  case ['recap']:
+    log = init(write = False)
+    for text, role in recap():
+      for line in text.splitlines():
+        match role:
+          case 'developer' | 'system':
+            print('|', line)
+          case 'user':
+            print('>', line)
+          case 'action':
+            print('=', line)
+          case _:
+            print('<', line)
+      print()
+  case ['system'] | ['user']:
+    log = init(write = True)
+    if message := solicit():
+      append(*abort(), {
+        'type': 'message',
+        'role': sys.argv[1],
+        'content': message
+      })
+  case _:
+    usage()
