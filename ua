@@ -120,6 +120,10 @@ def generate(input, verbosity = 1 + sys.stdout.isatty()):
     with suppress(KeyError, TypeError):
       die(1, chunk['error']['message'])
     with suppress(KeyError, TypeError):
+      die(1, chunk['response']['error']['message'])
+    with suppress(KeyError, TypeError):
+      if chunk['type'] == 'error':
+        die(1, chunk['message'])
       if chunk['type'] == 'response.output_item.done':
         yield chunk['item']
       render(chunk, verbosity)
