@@ -133,18 +133,22 @@ def generate(input, verbosity = 1 + sys.stdout.isatty()):
 def recap():
   for item in items:
     with suppress(KeyError, TypeError, ValueError):
-      if item['type'] != 'message':
-        continue
-      if isinstance(item['content'], list):
-        for content in item['content']:
-          for kind in 'text', 'refusal':
-            with suppress(KeyError, TypeError):
-              yield content[kind].strip('\n'), item['role']
-          for annotation in content['annotations']:
-            with suppress(KeyError, TypeError):
-              yield 'Reference: ' + annotation['url'], item['role']
-      if isinstance(item['content'], str):
-        yield item['content'].strip('\n'), item['role']
+      match item['type']:
+        case 'message':
+          if isinstance(item['content'], list):
+            for content in item['content']:
+              for kind in 'text', 'refusal':
+                with suppress(KeyError, TypeError):
+                  yield content[kind].strip('\n'), item['role']
+              for annotation in content['annotations']:
+                with suppress(KeyError, TypeError):
+                  yield 'Reference: ' + annotation['url'], item['role']
+          if isinstance(item['content'], str):
+            yield item['content'].strip('\n'), item['role']
+        case 'function_call':
+          yield 'Function call: id ' + item['call_id'], 'action'
+        case 'web_search_call':
+          yield 'Web search call', 'action'
 
 def render(chunk, verbosity):
   echo = partial(print, end = '\n\n', flush = True)
@@ -249,12 +253,17 @@ for action in sys.argv[1:] or ['usage']:
       agent()
     case 'recap':
       for text, role in recap():
-        if role == 'assistant':
-          print(re.sub(r'(?am)^', '< ', text), end = '\n\n')
-        elif role == 'user':
-          print(re.sub(r'(?am)^', '> ', text), end = '\n\n')
-        else:
-          print(re.sub(r'(?am)^', '| ', text), end = '\n\n')
+        for line in text.splitlines():
+          match role:
+            case 'developer' | 'system':
+              print('|', line)
+            case 'user':
+              print('>', line)
+            case 'action':
+              print('=', line)
+            case _:
+              print('<', line)
+        print()
     case 'system' | 'user':
       if message := solicit():
         abort()
