@@ -58,6 +58,10 @@ Other actions
 if you want to interrupt the model to provide updated instructions,
 and when prompting the model to fork copies of its own state.
 
+'ua compact' calls the model to compact the conversation history.
+The resulting opaque compaction item is written to stdout and can be
+redirected to create a new conversation log.
+
 'ua recap' will print the message history from the log to stdout.
 
 

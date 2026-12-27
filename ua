@@ -27,6 +27,12 @@ def append(*items):
   for item in items:
     print(json.dumps(ingest(item)), file = log, flush = True)
 
+def compact():
+  resolve = abort('Call unresolved at compaction time')
+  trigger = { 'type': 'compaction_trigger' }
+  for item in generate([*history, *resolve, trigger], verbosity = 0):
+    print(json.dumps(item), file = sys.stdout, flush = True)
+
 def die(status, *args):
   print(os.path.basename(sys.argv[0]), *args, file = sys.stderr, sep = ': ')
   sys.exit(status)
@@ -240,6 +246,7 @@ Usage: {os.path.basename(sys.argv[0])} [ACTION]...
 Actions:
   abort     abort all pending function calls
   agent     request a response from the model
+  compact   compact the conversation history to stdout
   recap     print the conversation history
   system    add a system message to the conversation
   user      add a user message to the conversation
@@ -260,6 +267,8 @@ for action in sys.argv[1:] or ['usage']:
       append(*abort())
     case 'agent':
       agent()
+    case 'compact':
+      compact()
     case 'recap':
       for text, role in recap():
         for line in text.splitlines():
