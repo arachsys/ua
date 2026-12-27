@@ -1,11 +1,10 @@
 ua() {
   case "$1" in
-    abort | agent | compact | pretty | recap | system | user)
+    abort | agent | effort | compact | pretty | recap | system | user)
       (
         export API=https://openrouter.ai/api/v1/responses
         export KEY=$(< ~/.config/secrets/openrouter)
-        export SHELL=~/.config/ua/sandbox
-        export LOG MODEL REASONING
+        export LOG MODEL SHELL=~/.config/ua/sandbox
 
         if [[ $# -gt 1 ]] && ! ua anchor "${@:2}"; then
           exit 1
@@ -54,16 +53,13 @@ ua() {
     model)
       if [[ $# -eq 1 ]]; then
         echo "Model is ${MODEL-not set}"
-        echo "Reasoning is ${REASONING-not set}"
-      elif [[ $# -eq 2 ]]; then
-        MODEL=$2 && unset REASONING
-      elif [[ $# -ge 3 ]]; then
-        MODEL=$2 && REASONING=$3
+      else
+        MODEL=$2
       fi
       ;;
 
     reset)
-      unset ANCHOR LOG MODEL REASONING
+      unset ANCHOR LOG MODEL
       ;;
 
     scratch)

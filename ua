@@ -81,17 +81,12 @@ def fail(message):
   return json.dumps({ 'error': { 'message': message } })
 
 def generate(input, verbosity = 1 + sys.stdout.isatty()):
-  if reasoning := os.environ.get('REASONING'):
-    reasoning = { 'enabled': True, 'effort': reasoning }
-  else:
-    reasoning = { 'enabled': reasoning is None }
-
   try:
     call = request.Request(os.environ['API'], json.dumps({
       'model': os.environ['MODEL'],
       'cache_control': { 'type': 'ephemeral' },
       'input': input,
-      'reasoning': reasoning,
+      'reasoning': { 'enabled': True },
       'safety_identifier': os.environ['KEY'][-16:],
       'store': False,
       'stream': True,
@@ -131,6 +126,10 @@ def generate(input, verbosity = 1 + sys.stdout.isatty()):
 
 def ingest(item):
   match item['type']:
+    case 'configuration_update':
+      if history and history[-1]['type'] == 'configuration_update':
+        history[-1].update(item)
+        return item
     case 'function_call':
       id = item['call_id']
       pending[id] = item
@@ -181,6 +180,8 @@ def recap(items = history):
                   yield 'Reference: ' + annotation['url'], item['role']
           if isinstance(item['content'], str):
             yield item['content'].strip('\n'), item['role']
+        case 'configuration_update':
+          yield 'Reasoning effort: ' + item['reasoning']['effort'], 'action'
         case 'function_call':
           yield 'Function call: id ' + item['call_id'], 'action'
         case 'web_search_call':
@@ -247,12 +248,13 @@ Actions:
   abort [ID]...   abort function calls (default: all pending)
   agent           request a response from the model
   compact         compact the conversation history to stdout
+  effort EFFORT   set the model reasoning effort
   pretty          highlight the conversation history
   recap           print the conversation history
   system          add a system message to the conversation
   user            add a user message to the conversation
 Environment:
-  API, KEY, LOG, MODEL, REASONING, SHELL
+  API, KEY, LOG, MODEL, SHELL
 ''', end = '', file = sys.stderr)
   sys.exit(64)
 
@@ -269,6 +271,12 @@ match sys.argv[1:]:
   case ['compact']:
     log = init(write = False)
     compact()
+  case ['effort', _]:
+    log = init(write = True)
+    append({
+      'type': 'configuration_update',
+      'reasoning': { 'effort': sys.argv[2] }
+    })
   case ['pretty']:
     log = init(write = False)
     for text, role in recap():

@@ -78,8 +78,8 @@ preferences are still worthwhile. For instance, I use:
 Where subagents are needed, ua-specific instructions might look like:
 
   The user interacts using `ua`. You can run it too, creating subagents.
-  Its arguments are actions to perform, and it calls an Open Responses API
-  specified by API, KEY, MODEL and REASONING. LOG is the path to a locked,
+  Its arguments are actions to perform, and it calls an Open Responses
+  API specified by API, KEY, and MODEL. LOG is the path to a locked,
   append-only NDJSON log of conversation state. Your own values for these
   are exported in the shell environment, though LOG must be overridden.
 

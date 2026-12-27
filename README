@@ -23,8 +23,6 @@ Set API, KEY and MODEL to the endpoint, bearer key and model ID, e.g.
 ua reads and appends to an NDJSON conversation log in LOG, defaulting to
 'ua.log'. Actions which write to the log take an exclusive lock on it.
 
-If set, REASONING overrides the default reasoning effort for the model.
-
 The shell tool is built-in and passes commands from the model to SHELL
 on stdin. Change SHELL to wrap commands before execution: to authorise
 them, drop to a less privileged user, sandbox within more restrictive
@@ -61,6 +59,9 @@ and when prompting the model to fork copies of its own state.
 'ua compact' calls the model to compact the conversation history.
 The resulting opaque compaction item is written to stdout and can be
 redirected to create a new conversation log.
+
+'ua effort' allows you to adjust the reasoning effort at any point during
+the conversation.
 
 'ua recap' will print the message history from the log to stdout, and
 'ua pretty' highlights the message history using ANSI colour escapes.
