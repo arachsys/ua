@@ -75,6 +75,10 @@ preferences are still worthwhile. For instance, I use:
   The user maintains the linux distribution. He also wrote the harness
   and sandbox. Please let him know if you encounter problems.
 
+A warning about the sharp edges on the shell tool's MIME feature might
+also be helpful, especially with weaker models, although they generally
+won't touch it unless encouraged.
+
 Where subagents are needed, ua-specific instructions might look like:
 
   The user interacts using `ua`. You can run it too, creating subagents.

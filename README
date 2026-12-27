@@ -31,6 +31,12 @@ SHELL to the examples/confirm wrapper to preview and confirm commands on
 the terminal before running them with bash. If SHELL is empty or unset,
 the shell tool is disabled.
 
+By default, models receive stdout and stderr from shell calls in plain
+text form, but they can also set the 'stdout' argument to specify a MIME
+type with which to interpret stdout. It will be attached alongside the
+exit status and stderr text as an audio part, image part, video part,
+or file attachment. It is not validated against the specified MIME type.
+
 
 User input
 ----------
@@ -65,6 +71,12 @@ the conversation.
 
 'ua recap' will print the message history from the log to stdout, and
 'ua pretty' highlights the message history using ANSI colour escapes.
+
+'ua strip' removes multimodal attachments from function call outputs that
+haven't been acknowledged by a provider response. This works around a bug in
+the Responses API, which rejects requests containing invalid or unsupported
+attachments outright, instead of reporting the bad attachments inline to
+the model. Run 'ua strip' to resume these otherwise broken conversations.
 
 
 Copying

@@ -1,6 +1,6 @@
 #!/bin/python
 
-import fcntl, json, os, re, shlex, subprocess, sys, tempfile
+import base64, fcntl, json, os, re, shlex, subprocess, sys, tempfile
 import concurrent.futures as futures, urllib.request as request
 from contextlib import suppress
 from functools import partial
@@ -38,6 +38,18 @@ def die(status, *args):
   sys.exit(status)
 
 def execute(id, call):
+  def attach(data, type):
+    if data and type and isinstance(type, str):
+      data = f'data:{type};base64,{base64.b64encode(data).decode()}'
+      if type.startswith('audio/'):
+        return { 'type': 'input_audio', 'audio_url': data }
+      if type.startswith('image/'):
+        return { 'type': 'input_image', 'image_url': data }
+      elif type.startswith('video/'):
+        return { 'type': 'input_video', 'video_url': data }
+      return { 'type': 'input_file', 'file_url': data }
+    return None
+
   def trim(data, head, tail):
     if len(data) > head + tail:
       head = re.sub(rb'[^\n]*$', b'', data[:head])
@@ -57,18 +69,28 @@ def execute(id, call):
         stdin += b'\n'
       head = int(max(arguments.get('head', 4096), 0))
       tail = int(max(arguments.get('tail', 16384), 1))
+
       try:
         process = subprocess.run(os.environ.get('SHELL', ''),
           capture_output = True, input = stdin,
           timeout = arguments.get('timeout', 30) or None)
+        type = arguments.get('stdout')
       except subprocess.TimeoutExpired as error:
         process = subprocess.CompletedProcess(error.cmd, 124,
           error.stdout or b'', error.stderr or b'')
-      result['output'] = json.dumps({
-        'status': process.returncode,
-        'stdout': trim(process.stdout, head, tail),
-        'stderr': trim(process.stderr, head, tail)
-      })
+        type = None
+
+      if attachment := attach(process.stdout, type):
+        result['output'] = [{ 'type': 'input_text', 'text': json.dumps({
+          'status': process.returncode,
+          'stderr': trim(process.stderr, head, tail)
+        }) }, attachment]
+      else:
+        result['output'] = json.dumps({
+          'status': process.returncode,
+          'stdout': trim(process.stdout, head, tail),
+          'stderr': trim(process.stderr, head, tail)
+        })
     except PermissionError:
       result['output'] = fail('Permission denied')
     except Exception:
@@ -99,12 +121,14 @@ def generate(input, verbosity = 1 + sys.stdout.isatty()):
             'type': 'object',
             'properties': {
               'stdin': { 'type': 'string' },
+              'stdout': { 'type': ['null', 'string'], 'default': None },
+              'timeout': { 'type': 'number', 'minimum': 0, 'default': 30 },
               'head': { 'type': 'integer', 'default': 4096 },
-              'tail': { 'type': 'integer', 'default': 16384 },
-              'timeout': { 'type': 'number', 'minimum': 0, 'default': 30 }
+              'tail': { 'type': 'integer', 'default': 16384 }
             },
             'required': ['stdin']
-          }
+          },
+          'strict': False
         },
         {
           'type': 'web_search',
@@ -249,6 +273,22 @@ def stream(call, timeout = 30):
     error = getattr(error, 'strerror', None) or str(error)
     yield { 'error': { 'message': error } }
 
+def strip(message = 'Attachment stripped by user'):
+  for item in reversed(history):
+    match item['type']:
+      case 'function_call_output':
+        with suppress(Exception):
+          result = json.loads(item['output'][0]['text'])
+          result['stdout'] = result.get('stdout') or f'[{message}]'
+          yield { **item, 'output': json.dumps(result) }
+      case 'configuration_update':
+        continue
+      case 'message':
+        if item.get('role') == 'assistant':
+          break
+      case _:
+        break
+
 def usage():
   print(f'''\
 Usage: {os.path.basename(sys.argv[0])} ACTION [ARG]...
@@ -259,6 +299,7 @@ Actions:
   effort EFFORT   set the model reasoning effort
   pretty          highlight the conversation history
   recap           print the conversation history
+  strip           remove unacknowledged attachments
   system          add a system message to the conversation
   user            add a user message to the conversation
 Environment:
@@ -313,6 +354,9 @@ match sys.argv[1:]:
           case _:
             print('<', line)
       print()
+  case ['strip']:
+    log = init(write = True)
+    append(*strip())
   case ['system'] | ['user']:
     log = init(write = True)
     if message := solicit():
