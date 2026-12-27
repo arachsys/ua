@@ -1,7 +1,7 @@
 #!/bin/python
 
-import fcntl, json, os, re, shlex, subprocess, sys, tempfile, urllib.request
-import concurrent.futures as futures
+import fcntl, json, os, re, shlex, subprocess, sys, tempfile
+import concurrent.futures as futures, urllib.request as request
 from contextlib import suppress
 from functools import partial
 
@@ -81,7 +81,7 @@ def generate(input, verbosity = 1 + sys.stdout.isatty()):
     reasoning = { 'enabled': reasoning is None }
 
   try:
-    request = urllib.request.Request(os.environ['API'], json.dumps({
+    call = request.Request(os.environ['API'], json.dumps({
       'model': os.environ['MODEL'],
       'cache_control': { 'type': 'ephemeral' },
       'input': input,
@@ -115,7 +115,7 @@ def generate(input, verbosity = 1 + sys.stdout.isatty()):
   except KeyError as error:
     die(1, f'{error.args[0]} is not set')
 
-  for chunk in stream(request):
+  for chunk in stream(call):
     with suppress(KeyError, TypeError):
       die(1, chunk['error']['message'])
     with suppress(KeyError, TypeError):
@@ -219,9 +219,9 @@ def solicit():
   except UnicodeError:
     die(1, 'Invalid UTF-8 input')
 
-def stream(request, timeout = 30):
+def stream(call, timeout = 30):
   try:
-    with urllib.request.urlopen(request, timeout = timeout) as stream:
+    with request.urlopen(call, timeout = timeout) as stream:
       for line in stream:
         if line.startswith(b'data:'):
           with suppress(json.JSONDecodeError):
