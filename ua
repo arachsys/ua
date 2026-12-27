@@ -8,9 +8,9 @@ from functools import partial
 history, pending, resolved = [], {}, {}
 sys.tracebacklimit = 0
 
-def abort(message = 'Call aborted by user'):
+def abort(message = 'Call aborted by user', calls = pending):
   template = { 'type': 'function_call_output', 'output': fail(message) }
-  yield from ({ **template, 'call_id': id } for id in pending)
+  yield from ({ **template, 'call_id': id } for id in calls)
 
 def agent():
   while True:
@@ -244,21 +244,24 @@ def usage():
   print(f'''\
 Usage: {os.path.basename(sys.argv[0])} ACTION [ARG]...
 Actions:
-  abort     abort all pending function calls
-  agent     request a response from the model
-  compact   compact the conversation history to stdout
-  recap     print the conversation history
-  system    add a system message to the conversation
-  user      add a user message to the conversation
+  abort [ID]...   abort function calls (default: all pending)
+  agent           request a response from the model
+  compact         compact the conversation history to stdout
+  recap           print the conversation history
+  system          add a system message to the conversation
+  user            add a user message to the conversation
 Environment:
   API, KEY, LOG, MODEL, REASONING, SHELL
 ''', end = '', file = sys.stderr)
   sys.exit(64)
 
 match sys.argv[1:]:
-  case ['abort']:
+  case ['abort', *_]:
     log = init(write = True)
-    append(*abort())
+    for id in sys.argv[2:]:
+      if id not in pending and id not in resolved:
+        die(1, id, 'Function call not found')
+    append(*abort(calls = sys.argv[2:] or pending))
   case ['agent']:
     log = init(write = True)
     agent()
@@ -282,7 +285,7 @@ match sys.argv[1:]:
   case ['system'] | ['user']:
     log = init(write = True)
     if message := solicit():
-      append(*abort(), {
+      append(*abort(calls = pending), {
         'type': 'message',
         'role': sys.argv[1],
         'content': message
