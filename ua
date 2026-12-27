@@ -106,7 +106,11 @@ def generate(input, verbosity = 1 + sys.stdout.isatty()):
             'required': ['stdin']
           }
         },
-        { 'type': 'web_search' }
+        {
+          'type': 'web_search',
+          'search_content_types': ['text', 'image'],
+          'user_location': { 'type': 'approximate' }
+        }
       ]
     }).encode('utf-8'), {
       'Authorization': f'Bearer {os.environ['KEY']}',
