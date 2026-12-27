@@ -1,6 +1,6 @@
 ua() {
   case "$1" in
-    abort | agent | compact | recap | system | user)
+    abort | agent | compact | pretty | recap | system | user)
       (
         export API=https://openrouter.ai/api/v1/responses
         export KEY=$(< ~/.config/secrets/openrouter)

@@ -247,6 +247,7 @@ Actions:
   abort [ID]...   abort function calls (default: all pending)
   agent           request a response from the model
   compact         compact the conversation history to stdout
+  pretty          highlight the conversation history
   recap           print the conversation history
   system          add a system message to the conversation
   user            add a user message to the conversation
@@ -268,6 +269,20 @@ match sys.argv[1:]:
   case ['compact']:
     log = init(write = False)
     compact()
+  case ['pretty']:
+    log = init(write = False)
+    for text, role in recap():
+      for line in text.splitlines():
+        match role:
+          case 'developer' | 'system':
+            print('\033[34m', line, '\033[0m', sep = '')
+          case 'user':
+            print('\033[32m', line, '\033[0m', sep = '')
+          case 'action':
+            print('\033[36m', line, '\033[0m', sep = '')
+          case _:
+            print(line)
+      print()
   case ['recap']:
     log = init(write = False)
     for text, role in recap():
