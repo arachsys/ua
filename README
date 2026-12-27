@@ -20,8 +20,8 @@ Set API, KEY and MODEL to the endpoint, bearer key and model ID, e.g.
   export KEY=sk-or-v1-xxx
   export MODEL=anthropic/claude-opus-4.6
 
-ua appends to an NDJSON conversation log in LOG, defaulting to 'ua.log'.
-If LOG is an empty string, /dev/null is used and the log is not locked.
+ua reads and appends to an NDJSON conversation log in LOG, defaulting to
+'ua.log'. Actions which write to the log take an exclusive lock on it.
 
 If set, REASONING overrides the default reasoning effort for the model.
 

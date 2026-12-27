@@ -5,34 +5,27 @@ import concurrent.futures as futures
 from contextlib import suppress
 from functools import partial
 
-items, pending = [], {}
+history, pending, resolved = [], {}, {}
 sys.tracebacklimit = 0
 
 def abort(message = 'Call aborted by user'):
-  for id in pending:
-    append({ 'type': 'function_call_output', 'call_id': id,
-      'output': fail(message) })
-  pending.clear()
+  template = { 'type': 'function_call_output', 'output': fail(message) }
+  yield from ({ **template, 'call_id': id } for id in pending)
 
 def agent():
   while True:
     with futures.ThreadPoolExecutor() as pool:
       for result in futures.as_completed(pool.submit(execute, *item)
-          for item in pending.items()):
+            for item in pending.items()):
         append(result.result())
-    pending.clear()
-
-    for item in generate(items):
-      with suppress(KeyError, TypeError):
-        if item['type'] == 'function_call':
-          pending[item['call_id']] = item
-        append(item)
+    for item in generate(history):
+      append(item)
     if not pending:
       break
 
-def append(item):
-  print(json.dumps(item), file = log, flush = True)
-  items.append(item)
+def append(*items):
+  for item in items:
+    print(json.dumps(ingest(item)), file = log, flush = True)
 
 def die(status, *args):
   print(os.path.basename(sys.argv[0]), *args, file = sys.stderr, sep = ': ')
@@ -130,7 +123,44 @@ def generate(input, verbosity = 1 + sys.stdout.isatty()):
         yield chunk['item']
       render(chunk, verbosity)
 
-def recap():
+def ingest(item):
+  match item['type']:
+    case 'function_call':
+      id = item['call_id']
+      pending[id] = item
+      resolved.pop(id, None)
+    case 'function_call_output':
+      id = item['call_id']
+      if pending.pop(id, None):
+        resolved[id] = len(history)
+      elif id in resolved:
+        history[resolved[id]] = item
+        return item
+  history.append(item)
+  return item
+
+def init(write = False):
+  try:
+    path = os.environ.setdefault('LOG', 'ua.log')
+    if not path:
+      die(1, 'LOG is not set')
+    if write:
+      log = open(path, 'a+', encoding = 'utf-8')
+      fcntl.flock(log, fcntl.LOCK_EX | fcntl.LOCK_NB)
+      log.seek(0)
+    else:
+      log = open(path, 'r', encoding = 'utf-8')
+  except OSError as error:
+    die(1, path, error.strerror or error)
+  try:
+    for item in log:
+      if item := item.strip():
+        ingest(json.loads(item))
+  except Exception:
+    die(1, path, 'Invalid NDJSON log file')
+  return log
+
+def recap(items = history):
   for item in items:
     with suppress(KeyError, TypeError, ValueError):
       match item['type']:
@@ -218,37 +248,16 @@ Environment:
 ''', end = '', file = sys.stderr)
   sys.exit(64)
 
-try:
-  path = os.environ.setdefault('LOG', 'ua.log')
-  if path and set(sys.argv[1:]) & { 'abort', 'agent', 'system', 'user' }:
-    log = open(path, 'a+', encoding = 'utf-8')
-    fcntl.flock(log, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    log.seek(0)
-  elif path and set(sys.argv[1:]) & { 'recap' }:
-    log = open(path, 'r', encoding = 'utf-8')
-  else:
-    log = open(os.devnull, 'r+', encoding = 'utf-8')
-except OSError as error:
-  die(1, path or os.devnull, error.strerror or error)
-
-try:
-  for item in log:
-    if item := item.strip():
-      items.append(json.loads(item))
-except Exception:
-  die(1, log.name, 'Invalid NDJSON log file')
-
-for item in items:
-  with suppress(KeyError, TypeError):
-    if item['type'] == 'function_call':
-      pending[item['call_id']] = item
-    if item['type'] == 'function_call_output':
-      del pending[item['call_id']]
+if set(sys.argv[1:]) & { 'abort', 'agent', 'system', 'user' }:
+  init(write = True)
+else:
+  init(write = False)
+fi
 
 for action in sys.argv[1:] or ['usage']:
   match action:
     case 'abort':
-      abort()
+      append(*abort())
     case 'agent':
       agent()
     case 'recap':
@@ -266,7 +275,10 @@ for action in sys.argv[1:] or ['usage']:
         print()
     case 'system' | 'user':
       if message := solicit():
-        abort()
-        append({ 'type': 'message', 'role': action, 'content': message })
+        append(*abort(), {
+          'type': 'message',
+          'role': action,
+          'content': message
+        })
     case _:
       usage()
