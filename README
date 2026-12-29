@@ -18,7 +18,7 @@ Set API, KEY and MODEL to the endpoint, bearer key and model ID, e.g.
 
   export API=https://openrouter.ai/api/v1/responses
   export KEY=sk-or-v1-xxx
-  export MODEL=anthropic/claude-opus-4.6
+  export MODEL=mistralai/mistral-5-flash
 
 ua reads and appends to an NDJSON conversation log in LOG, defaulting to
 'ua.log'. Actions which write to the log take an exclusive lock on it.
